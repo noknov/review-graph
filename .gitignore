@@ -1,0 +1,7 @@
+/review-graph
+/review-graph.exe
+/node_modules/
+.reviewgraph/
+state-*.json
+snapshot.json
+annotations.json

@@ -1,0 +1,7 @@
+{
+  "name": "reviewgraph",
+  "version": "0.2.0",
+  "description": "Read-only, requirement-oriented Git diff reports with block explanations and execution paths.",
+  "skills": "./skills/",
+  "requires_local_executor": true
+}

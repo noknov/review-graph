@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReviewGraph</title>
+<style>
+:root {
+  color-scheme: dark;
+  font: 14px/1.55 system-ui, sans-serif;
+  color: #e4eaf1;
+  background: #10151d;
+  --surface: #171e28;
+  --line: #334051;
+  --muted: #a3b2c4;
+  --accent: #8cdccf;
+  --tint: #193b3c;
+  --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+* { box-sizing: border-box }
+body { margin: 0 }
+button { font: inherit; color: inherit }
+button {
+  min-height: 32px;
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #10151d;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: #658789; background: var(--surface) }
+button:focus-visible, .node:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+button:disabled { opacity: .5; cursor: default }
+button.active { background: var(--tint); border-color: #467b79; color: var(--accent) }
+.muted, small { color: var(--muted) }
+header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 20px;
+  border-bottom: 1px solid var(--line);
+  background: #10151d;
+}
+#snapshot { font-family: var(--mono) }
+#status { margin-left: auto; font-size: 12px; color: var(--muted) }
+.grid {
+  display: grid;
+  grid-template-columns: 296px minmax(0, 1fr);
+  min-height: 0;
+}
+aside, main { min-width: 0; overflow: auto; padding: 20px }
+aside { background: var(--surface); border-right: 1px solid var(--line) }
+main { padding: 24px }
+h2, h3, p { margin: 0 0 8px }
+h2 { font-size: 15px; font-weight: 650 }
+h3 { font-size: 13px }
+.summary { margin-bottom: 20px; font-size: 12px }
+.section {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  align-items: center;
+  margin: 18px 0 6px;
+}
+.section h2 { margin: 0 }
+.graph-tools { display: flex; align-items: center; gap: 3px }
+.graph-tools button { min-height: 28px; padding: 2px 5px; font-size: 12px }
+.feature, .file {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin: 1px 0;
+  text-align: left;
+  border-color: transparent;
+  background: transparent;
+}
+.feature span, .file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.feature small, .file small { flex: none; font-variant-numeric: tabular-nums }
+.file { font-family: var(--mono); font-size: 12px }
+.graphbox {
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #10151d;
+  min-height: 0;
+  display: grid;
+  align-items: safe center;
+  background: radial-gradient(#344252 1px, transparent 1px) 0 0 / 18px 18px, #10151d;
+}
+.graphbox svg { display: block; margin-inline: auto }
+.node { cursor: pointer }
+.node rect { fill: #202b38; stroke: #667e94 }
+.node.shared rect { stroke: #dfb66d }
+.node.context rect { stroke-dasharray: 4 3 }
+.node.current rect { stroke: #83d5c8; stroke-width: 2; fill: #193b3c }
+.node text { fill: #e4eaf1; font-size: 11px }
+.node .sub { fill: #a3b2c4; font-size: 9px }
+.edge { fill: none; stroke: #869bab; stroke-width: 1.5 }
+.edge.inferred { stroke-dasharray: 5 4 }
+.legend { margin-top: 6px; font-size: 11px; color: var(--muted) }
+.path { margin: 0; font: 600 18px/1.4 var(--mono); overflow-wrap: anywhere }
+.file-meta { margin-top: 3px; font-size: 12px; color: var(--muted) }
+.tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--line); margin: 12px 0 }
+.tabs button { border: 0; border-radius: 0; background: transparent; padding-inline: 3px }
+.tabs button.active { color: var(--accent); border-bottom: 2px solid var(--accent); font-weight: 650 }
+.hunk { margin: 10px 0; border: 1px solid var(--line); border-radius: 7px; overflow: hidden }
+.hhead {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 7px 9px;
+  text-align: left;
+  border: 0;
+  border-radius: 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.hhead code { font: 12px var(--mono); overflow-wrap: anywhere }
+.hhead strong { overflow-wrap: anywhere }
+.hhead { flex-wrap: wrap }
+.codewrap { overflow: auto }
+.line {
+  display: grid;
+  grid-template-columns: 38px 38px minmax(max-content, 1fr);
+  width: max-content;
+  min-width: 100%;
+  padding: 2px 6px;
+  font: 12px/1.7 var(--mono);
+  white-space: pre;
+}
+.line.add { background: #142f28; color: #afe8c7 }
+.line.del { background: #38242d; color: #ffb9c3 }
+.num { color: #98a9ba; text-align: right; padding-right: 8px; user-select: none }
+.codeText { padding-left: 5px }
+.block-context { padding: 12px 14px; border-bottom: 1px solid var(--line) }
+.block-tags { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 }
+.block-tag { background: var(--tint); color: var(--accent); font-size: 12px; padding: 2px 7px; border-radius: 4px }
+.rationale { max-width: 78ch; margin-top: 10px; overflow-wrap: anywhere }
+.rationale p { white-space: pre-wrap }
+.rationale p:last-child { margin-bottom: 0 }
+.full .line { grid-template-columns: 42px minmax(max-content, 1fr) }
+.full .line { scroll-margin-top: 110px }
+.full .highlight { background: var(--tint) }
+.warning { background: #372d20; color: #edca92; padding: 8px; border-radius: 6px; margin: 8px 0 }
+.symbols { display: flex; gap: 5px; flex-wrap: wrap; margin: 8px 0 }
+.symbols button { font: 12px var(--mono); min-height: 27px }
+@media (max-width: 1150px) {
+  .grid { grid-template-columns: 260px minmax(0, 1fr) }
+  aside, main { padding: 14px }
+  .graph-tools { gap: 1px }
+}
+@media (max-width: 975px) {
+  .grid { grid-template-columns: 240px minmax(0, 1fr) }
+}
+@media (max-width: 625px) {
+  header { flex-wrap: wrap; padding: 8px 12px; gap: 8px }
+  #snapshot, #status { font-size: 10px }
+  .grid { display: block }
+  .navigation { max-height: 220px; border-right: 0; border-bottom: 1px solid var(--line) }
+
+}
+body { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr) }
+.grid.nav-closed { grid-template-columns: minmax(0, 1fr) }
+.grid.nav-closed .navigation { display: none }
+main { padding-top: 0 }
+.file-heading { position: sticky; top: 0; z-index: 2; background: #10151d; padding-top: 12px }
+.file-heading .tabs { margin: 4px 0 0 }
+#paths {
+  min-height: 0; padding: 9px clamp(12px, 2vw, 26px);
+  background: var(--surface); border-top: 1px solid var(--line);
+  display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 6px;
+}
+#paths[hidden] { display: none }
+body:has(#paths:not([hidden])) { grid-template-rows: auto minmax(0,1fr) clamp(160px, 32dvh, 420px) }
+#paths .section { flex-wrap: wrap; margin: 0 }
+#paths .legend { margin: 0 auto 0 10px }
+@media (max-width: 625px) {
+  #paths .legend { display: none }
+  #graph-title { font-size: 13px }
+}
+.graph-tools { gap: 5px }
+.graph-tools button { min-width: 32px; min-height: 32px }
+#openGraph { color: var(--accent); background: var(--tint); border-color: #467b79 }
+.folder { padding-left: 9px; border-left: 1px solid var(--line); margin-left: 6px }
+#files summary { color: #bbcad9; padding: 4px 3px; font: 13px/1.55 var(--mono); overflow-wrap: anywhere }
+.navigation h2 { color: #bdcbd9; font-size: 12px; letter-spacing: .06em; text-transform: uppercase }
+.summary { color: var(--muted); padding-bottom: 12px; border-bottom: 1px solid var(--line) }
+.line { font-size: 13px }
+.hhead { padding: 10px 12px }
+.node text { font-weight: 550 }
+.node:hover rect { stroke: var(--accent) }
+summary { cursor: pointer; color: var(--accent); font-weight: 600 }
+summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.block-context { padding: 5px 12px; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline }
+.block-context details { flex: 1 1 28ch }
+.block-context details[open] { flex-basis: 100%; padding-bottom: 7px }
+.block-context summary, .symbol-list summary { font-size: 12px }
+.symbol-list { margin: 6px 0 }
+@media (max-width: 625px) {
+  .grid { display: flex; flex-direction: column }
+  .navigation { flex: none; max-height: 36dvh }
+  main { flex: 1 }
+}
+</style>
+</head>
+<body>
+<header>
+  <button id="nav-toggle" aria-controls="navigation" aria-expanded="true">Navigation</button>
+  <button id="openGraph" aria-expanded="true" aria-controls="paths">Execution graph</button>
+  <small id="snapshot"></small>
+  <span id="status" role="status">Loading…</span>
+</header>
+<div class="grid">
+  <aside id="navigation" class="navigation" aria-label="Review navigation">
+    <div id="summary" class="summary"></div>
+    <h2>Requirements</h2>
+    <div id="features"></div>
+    <p id="feature-description" class="file-meta"></p>
+    <div class="section"><h2>Files</h2><small id="filecount"></small></div>
+    <div id="files"></div>
+  </aside>
+  <main id="main"></main>
+</div>
+<section id="paths" aria-labelledby="graph-title">
+  <div class="section"><h2 id="graph-title">Execution graph</h2>
+    <span class="legend">Solid · observed / dashed · inferred / amber · shared</span>
+    <div class="graph-tools">
+      <button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button>
+      <button id="fit">Fit</button><button id="closeGraph">Close graph</button>
+    </div>
+  </div>
+  <div class="graphbox" id="graph"></div>
+</section>
+<script id="data" type="application/json">{"snapshot":"04a1474d2cdfe13c73e32b1de6c44950b7a1f99021b2ca88abe8d6c650d085ce","base":"4664cf00eb989e45b4994d90117fe57ab4a971cf","head":"cb2bf0c3c9f6ce5f24427b0d7b44de1561d81f9b","files":[{"id":"file:0a295c775c6f542b47f3fb24","path":"src/cancel_service.py","depth":2,"hunks":[{"block":{"title":"Cancel without deleting the order","requirements":["cancel"],"rationale":{"cancel":{"intent":"Cancellation changes the order status so its record can remain available. The service sends the requested order ID, the cancellation status, and the caller’s identity to the storage layer.","evidence":"cancel_order() replaces delete_order() with update_status(order_id, \"cancelled\", user_id)."}}},"id":"file:0a295c775c6f542b47f3fb24:h0","header":"@@ -1,5 +1,5 @@","lines":[{"kind":"-","text":"from repository import delete_order","old":1,"new":null,"id":"5cc2f4941d4b17b96c6ea13a3ac8637e","features":["unassigned"]},{"kind":"+","text":"from repository import update_status","old":null,"new":1,"id":"4c43d61266fbe9567efe6d99156fe809","features":["unassigned"]},{"kind":" ","text":"","old":2,"new":2},{"kind":" ","text":"","old":3,"new":3},{"kind":"-","text":"def cancel_order(order_id):","old":4,"new":null,"id":"ddb0d62d45eee9ce2baef6418b210127","features":["unassigned"]},{"kind":"-","text":"    return delete_order(order_id)","old":5,"new":null,"id":"36aea335539d71f6fe5ff40509df5c48","features":["unassigned"]},{"kind":"+","text":"def cancel_order(order_id, user_id):","old":null,"new":4,"id":"75c91c99911ec6e895cd63d50a1f2e73","features":["unassigned"]},{"kind":"+","text":"    return update_status(order_id, \"cancelled\", user_id)","old":null,"new":5,"id":"6dff33536c15cc11c5a7fa05d226d45f","features":["unassigned"]}],"explanations":{}}],"before":"from repository import delete_order\n\n\ndef cancel_order(order_id):\n    return delete_order(order_id)\n","after":"from repository import update_status\n\n\ndef cancel_order(order_id, user_id):\n    return update_status(order_id, \"cancelled\", user_id)\n","symbols":[{"name":"cancel_order","line":4}]},{"id":"file:cc1b86700102c2adce4dc823","path":"src/order_controller.py","depth":1,"hunks":[{"block":{"title":"Require ownership at the order entry points","requirements":["create","cancel"],"rationale":{"cancel":{"intent":"Cancellation now goes through the same ownership check as creation. The controller forwards the resolved user to the cancellation service, letting the downstream update identify both the order and the user performing the action.","evidence":"cancel() calls authorize() before passing the order ID and user ID to cancel_order().","uncertainty":"The demo storage layer is a stub. This path does not demonstrate a database-level ownership check."},"create":{"intent":"Creating an order now requires an ownership check. The controller resolves the owner before it calls the order service and passes that identity along with the order items. This keeps the ownership check at the entry point and gives the service the identity it needs to associate the saved order with the current user.","evidence":"create() calls authorize(), which delegates to require_owner() in the unchanged permissions.py. The returned user ID is passed to place_order()."}}},"id":"file:cc1b86700102c2adce4dc823:h0","header":"@@ -3,9 +3,15 @@ from cancel_service import cancel_order","lines":[{"kind":" ","text":"from permissions import require_owner","old":3,"new":3},{"kind":" ","text":"","old":4,"new":4},{"kind":" ","text":"","old":5,"new":5},{"kind":"+","text":"def authorize(request):","old":null,"new":6,"id":"2da68fb2bc9cce2e399f395c9547eaf8","features":["unassigned"]},{"kind":"+","text":"    return require_owner(request)","old":null,"new":7,"id":"7dcf1dc780504164a0c5b3bbeb761051","features":["unassigned"]},{"kind":"+","text":"","old":null,"new":8,"id":"7767459723ccfa4c2dfddaebc674cd2b","features":["unassigned"]},{"kind":"+","text":"","old":null,"new":9,"id":"e7010da13a1feba6aeacaf0119a35c05","features":["unassigned"]},{"kind":" ","text":"def create(request):","old":6,"new":10},{"kind":"-","text":"    return place_order(request.items)","old":7,"new":null,"id":"c7b0ead1e77d80e1346929c4355c936b","features":["unassigned"]},{"kind":"+","text":"    user_id = authorize(request)","old":null,"new":11,"id":"dade9320765ece0e04b3f878c9137e2c","features":["unassigned"]},{"kind":"+","text":"    return place_order(request.items, user_id)","old":null,"new":12,"id":"74e589b0ebe8fc7323d68c32d041ae71","features":["unassigned"]},{"kind":" ","text":"","old":8,"new":13},{"kind":" ","text":"","old":9,"new":14},{"kind":" ","text":"def cancel(request):","old":10,"new":15},{"kind":"-","text":"    return cancel_order(request.order_id)","old":11,"new":null,"id":"05ed3b6708fb27d84752b998615beaa8","features":["unassigned"]},{"kind":"+","text":"    user_id = authorize(request)","old":null,"new":16,"id":"0f34b2ea62db985067dd3be17de01310","features":["unassigned"]},{"kind":"+","text":"    return cancel_order(request.order_id, user_id)","old":null,"new":17,"id":"fb258ef01847dbbca27868be8d49b3e5","features":["unassigned"]}],"explanations":{}}],"before":"from order_service import place_order\nfrom cancel_service import cancel_order\nfrom permissions import require_owner\n\n\ndef create(request):\n    return place_order(request.items)\n\n\ndef cancel(request):\n    return cancel_order(request.order_id)\n","after":"from order_service import place_order\nfrom cancel_service import cancel_order\nfrom permissions import require_owner\n\n\ndef authorize(request):\n    return require_owner(request)\n\n\ndef create(request):\n    user_id = authorize(request)\n    return place_order(request.items, user_id)\n\n\ndef cancel(request):\n    user_id = authorize(request)\n    return cancel_order(request.order_id, user_id)\n","symbols":[{"name":"authorize","line":6},{"name":"create","line":10},{"name":"cancel","line":15}]},{"id":"file:7178bb2466ec63ed06b17d3b","path":"src/order_service.py","depth":2,"hunks":[{"block":{"title":"Validate and store a new order","requirements":["create"],"rationale":{"create":{"intent":"The service rejects an empty item list before creating a pending order. It also stores the user ID supplied by the controller as the order owner, so the saved data carries the identity resolved at the entry point.","evidence":"place_order() raises on empty items and includes user_id in the record before calling save_order()."}}},"id":"file:7178bb2466ec63ed06b17d3b:h0","header":"@@ -1,6 +1,8 @@","lines":[{"kind":" ","text":"from repository import save_order","old":1,"new":1},{"kind":" ","text":"","old":2,"new":2},{"kind":" ","text":"","old":3,"new":3},{"kind":"-","text":"def place_order(items):","old":4,"new":null,"id":"b44ec61408ad0e517138507d5baa37ed","features":["unassigned"]},{"kind":"-","text":"    order = {\"items\": items, \"status\": \"pending\"}","old":5,"new":null,"id":"a6c1a73a0e8cccec3d12b38a15cc5d11","features":["unassigned"]},{"kind":"+","text":"def place_order(items, user_id):","old":null,"new":4,"id":"6b7cee00dede3bbac27c7e03532a9b83","features":["unassigned"]},{"kind":"+","text":"    if not items:","old":null,"new":5,"id":"2e5ba97dd46852f5572d00b8574c1f37","features":["unassigned"]},{"kind":"+","text":"        raise ValueError(\"Empty order\")","old":null,"new":6,"id":"7bf21416339f0a0657d0e620eb42ce2e","features":["unassigned"]},{"kind":"+","text":"    order = {\"items\": items, \"status\": \"pending\", \"owner\": user_id}","old":null,"new":7,"id":"ce46641b84ad3abd52372ca8f3ea951a","features":["unassigned"]},{"kind":" ","text":"    return save_order(order)","old":6,"new":8}],"explanations":{}}],"before":"from repository import save_order\n\n\ndef place_order(items):\n    order = {\"items\": items, \"status\": \"pending\"}\n    return save_order(order)\n","after":"from repository import save_order\n\n\ndef place_order(items, user_id):\n    if not items:\n        raise ValueError(\"Empty order\")\n    order = {\"items\": items, \"status\": \"pending\", \"owner\": user_id}\n    return save_order(order)\n","symbols":[{"name":"place_order","line":4}]},{"id":"file:09aeb5d06dcfbb72e79e6e8f","path":"src/repository.py","depth":3,"hunks":[{"block":{"title":"Carry ownership into the storage call","requirements":["cancel"],"rationale":{"cancel":{"intent":"The storage interface now represents a status update instead of a deletion. Its arguments keep the order, requested status, and owner together, showing where a real implementation would enforce ownership and valid status transitions.","evidence":"update_status() returns the order ID, status, and owner.","uncertainty":"The demo returns a dictionary and makes no database writes."}}},"id":"file:09aeb5d06dcfbb72e79e6e8f:h0","header":"@@ -2,5 +2,6 @@ def save_order(order):","lines":[{"kind":" ","text":"    return order","old":2,"new":2},{"kind":" ","text":"","old":3,"new":3},{"kind":" ","text":"","old":4,"new":4},{"kind":"-","text":"def delete_order(order_id):","old":5,"new":null,"id":"baa673ed02f39d4491abbd65ed352e70","features":["unassigned"]},{"kind":"-","text":"    return {\"deleted\": order_id}","old":6,"new":null,"id":"7871c6d7560ddef3d45a6d62a668b6b0","features":["unassigned"]},{"kind":"+","text":"def update_status(order_id, status, user_id):","old":null,"new":5,"id":"77fd257badf54bd51129b6969179a91f","features":["unassigned"]},{"kind":"+","text":"    # Demo stub: a real database must enforce owner and status atomically.","old":null,"new":6,"id":"cb24f56b485b762a9cd501e457c21574","features":["unassigned"]},{"kind":"+","text":"    return {\"id\": order_id, \"status\": status, \"owner\": user_id}","old":null,"new":7,"id":"9d6c54e4ab5676ce02600f7c8b0f00a3","features":["unassigned"]}],"explanations":{}}],"before":"def save_order(order):\n    return order\n\n\ndef delete_order(order_id):\n    return {\"deleted\": order_id}\n","after":"def save_order(order):\n    return order\n\n\ndef update_status(order_id, status, user_id):\n    # Demo stub: a real database must enforce owner and status atomically.\n    return {\"id\": order_id, \"status\": status, \"owner\": user_id}\n","symbols":[{"name":"save_order","line":1},{"name":"update_status","line":5}]},{"id":"file:65d12d960978725cf9aefbc5","path":"src/permissions.py","depth":2,"hunks":[],"before":"def require_owner(request):\n    if not request.is_owner:\n        raise PermissionError(\"Order access denied\")\n    return request.user_id\n","after":"def require_owner(request):\n    if not request.is_owner:\n        raise PermissionError(\"Order access denied\")\n    return request.user_id\n","symbols":[{"name":"require_owner","line":1}],"context":true}],"features":[{"id":"create","name":"Create order","description":"Validate items and associate new orders with their owner."},{"id":"cancel","name":"Cancel order","description":"Keep order history and enforce ownership when cancelling."},{"id":"unassigned","name":"Unassigned","description":"Blocks without a confirmed requirement."}],"edges":[{"feature":"create","from":"req:create","to":"file:cc1b86700102c2adce4dc823","label":"Requirement entry point","confidence":"inferred"},{"feature":"create","from":"file:cc1b86700102c2adce4dc823","to":"file:65d12d960978725cf9aefbc5","label":"authorize → require_owner","confidence":"observed"},{"feature":"create","from":"file:cc1b86700102c2adce4dc823","to":"file:7178bb2466ec63ed06b17d3b","label":"create → place_order","confidence":"observed"},{"feature":"create","from":"file:7178bb2466ec63ed06b17d3b","to":"file:09aeb5d06dcfbb72e79e6e8f","label":"Persistence call","confidence":"observed"},{"feature":"cancel","from":"req:cancel","to":"file:cc1b86700102c2adce4dc823","label":"Requirement entry point","confidence":"inferred"},{"feature":"cancel","from":"file:cc1b86700102c2adce4dc823","to":"file:65d12d960978725cf9aefbc5","label":"authorize → require_owner","confidence":"observed"},{"feature":"cancel","from":"file:cc1b86700102c2adce4dc823","to":"file:0a295c775c6f542b47f3fb24","label":"cancel → cancel_order","confidence":"observed"},{"feature":"cancel","from":"file:0a295c775c6f542b47f3fb24","to":"file:09aeb5d06dcfbb72e79e6e8f","label":"Persistence call","confidence":"observed"}],"dirty":false,"demo":true}</script>
+<script>
+'use strict';
+(() => {
+  const $ = id => document.getElementById(id);
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[c]);
+  const count = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+  const data = JSON.parse($('data').textContent);
+  const requirements = new Map(data.features.map(f => [f.id, f]));
+  const name = id => requirements.get(id)?.name ?? id;
+  const files = new Map(data.files.map(f => [f.id, f]));
+  const blocks = data.files.flatMap(f => f.hunks);
+  for (const block of blocks) {
+    // Older snapshots carry line-level mappings. Display their union once per block.
+    const mapped = block.block?.requirements ??
+      [...new Set(block.lines.flatMap(line => line.features ?? []))];
+    block.requirements = mapped.length ? mapped : ['unassigned'];
+  }
+  const totals = new Map();
+  for (const block of blocks) {
+    for (const id of block.requirements) totals.set(id, (totals.get(id) ?? 0) + 1);
+  }
+  const unassigned = totals.get('unassigned') ?? 0;
+  const blockers = data.files.filter(f => f.blocker).length;
+  let active = data.features.find(f => f.id !== 'unassigned')?.id ?? 'all';
+  let file;
+  let tab;
+  let zoom = 1;
+  let fitGraph = false;
+  const collapsedFolders = new Set();
+
+  function inScope(block) {
+    return active === 'all' || block.requirements.includes(active);
+  }
+
+  function scopedEdges() {
+    return data.edges.filter(edge => active === 'all' || edge.feature === active);
+  }
+
+  function scopedFiles() {
+    const linked = new Set(scopedEdges().flatMap(edge => [edge.from, edge.to]));
+    return data.files.filter(f => active === 'all' || linked.has(f.id) ||
+      f.hunks.some(inScope) || (active === 'unassigned' && f.blocker));
+  }
+
+  const narrow = matchMedia('(max-width: 625px)');
+  const grid = document.querySelector('.grid');
+  const openNotes = new Set();
+  function showNavigation(show) {
+    grid.classList.toggle('nav-closed', !show);
+    $('nav-toggle').setAttribute('aria-expanded', show);
+  }
+  $('nav-toggle').onclick = () => showNavigation(grid.classList.contains('nav-closed'));
+  narrow.addEventListener('change', () => showNavigation(!narrow.matches));
+  function navigate(requirement, fileID) {
+    active = requirement;
+    const scoped = scopedFiles();
+    const entry = scopedEdges().find(edge => edge.from === 'req:' + active)?.to;
+    file = files.get(fileID ?? entry) ?? scoped.find(f => f.hunks.some(inScope)) ?? scoped[0];
+    if (file) {
+      const parts = file.path.split('/');
+      for (let i = 1; i < parts.length; i++) collapsedFolders.delete(parts.slice(0, i).join('/'));
+    }
+    tab = file?.context ? 'after' : 'diff';
+    if (narrow.matches) showNavigation(false);
+    renderNavigation();
+    renderGraph();
+    renderFile();
+    $('main').scrollTop = 0;
+  }
+
+  function renderNavigation() {
+    $('feature-description').textContent = requirements.get(active)?.description ?? '';
+    const filters = [{id: 'all', name: 'All requirements'}, ...data.features];
+    $('features').innerHTML = filters.map(f => {
+      const total = f.id === 'all' ? blocks.length :
+        totals.get(f.id) ?? 0;
+      return `<button class="feature ${active === f.id ? 'active' : ''}" data-feature="${esc(f.id)}"
+        aria-pressed="${active === f.id}"><span>${esc(f.name)}</span><small>${total}</small></button>`;
+    }).join('');
+    document.querySelectorAll('[data-feature]').forEach(button => {
+      button.onclick = () => navigate(button.dataset.feature);
+    });
+
+    const scoped = scopedFiles();
+    $('filecount').textContent = count(scoped.length, 'file');
+    $('files').innerHTML = fileTree(scoped);
+    $('files').querySelectorAll('[data-folder]').forEach(folder => {
+      folder.ontoggle = () => {
+        if (folder.open) collapsedFolders.delete(folder.dataset.folder);
+        else collapsedFolders.add(folder.dataset.folder);
+      };
+    });
+    document.querySelectorAll('[data-file]').forEach(button => {
+      button.onclick = () => navigate(active, button.dataset.file);
+    });
+  }
+
+  function fileTree(scoped) {
+    const directory = () => ({ folders: new Map(), leaves: [] });
+    const root = directory();
+    for (const entry of scoped) {
+      let parent = root;
+      for (const part of entry.path.split('/').slice(0, -1)) {
+        if (!parent.folders.has(part)) parent.folders.set(part, directory());
+        parent = parent.folders.get(part);
+      }
+      parent.leaves.push(entry);
+    }
+    function render(parent, prefix) {
+      const folders = Array.from(parent.folders.keys()).sort().map(part => {
+        const path = prefix + part;
+        return `<details data-folder="${esc(path)}" ${collapsedFolders.has(path) ? '' : 'open'}>
+          <summary>${esc(part)}</summary><div class="folder">${render(parent.folders.get(part), path + '/')}</div></details>`;
+      });
+      const leaves = parent.leaves.sort((a,b) => a.path.localeCompare(b.path)).map(f => `<button class="file ${f === file ? 'active' : ''}"
+      data-file="${esc(f.id)}" title="${esc(f.path)}" aria-pressed="${f === file}">
+      <span>${esc(f.path.split('/').pop())}</span>
+      <small>${f.context ? 'context' : f.blocker ? 'inspect' : f.hunks.filter(inScope).length}</small></button>`);
+      return folders.concat(leaves).join('');
+    }
+    return render(root, '');
+  }
+
+  function renderGraph() {
+    if ($('paths').hidden) return;
+    $('graph-title').textContent = 'Execution graph · ' + (active === 'all' ? 'All requirements' : name(active));
+    const graph = $('graph');
+    const selectedEdges = scopedEdges();
+    const nodes = data.features.filter(f => f.id !== 'unassigned' && (active === 'all' || active === f.id))
+      .map(f => ({ id: 'req:' + f.id, label: f.name, depth: 0 }));
+    for (const f of scopedFiles()) {
+      const owners = new Set([
+        ...f.hunks.flatMap(h => h.requirements).filter(id => id !== 'unassigned'),
+        ...data.edges.filter(e => e.from === f.id || e.to === f.id).map(e => e.feature)
+      ]);
+      nodes.push({
+        id: f.id, label: f.path.split('/').pop(), depth: f.depth || 1,
+        shared: owners.size > 1, context: f.context,
+        detail: f.context ? 'Unchanged' : count(f.hunks.filter(inScope).length, 'block')
+      });
+    }
+    if (!nodes.length) {
+      graph.textContent = 'No paths in this view.';
+      return;
+    }
+    const levels = new Map();
+    for (const node of nodes) {
+      if (!levels.has(node.depth)) levels.set(node.depth, []);
+      levels.get(node.depth).push(node);
+    }
+    const width = Math.max(148, ...Array.from(levels.values(), level => level.length * 146 + 8));
+    const height = levels.size * 70;
+    if (fitGraph) zoom = Math.min(2, (graph.clientWidth - 4) / width, (graph.clientHeight - 4) / height);
+    const positions = new Map();
+    Array.from(levels.keys()).sort((a, b) => a - b).forEach((depth, row) => {
+      const level = levels.get(depth);
+      level.forEach((node, col) => {
+        positions.set(node.id, { x: (width - level.length * 146) / 2 + col * 146 + 5, y: 10 + row * 70 });
+      });
+    });
+    const paths = selectedEdges.map(edge => {
+      const a = positions.get(edge.from), b = positions.get(edge.to);
+      if (!a || !b) return '';
+      const x = a.x + 68, y = a.y + 43, endX = b.x + 68, endY = b.y;
+      const middle = (y + endY) / 2;
+      const path = edge.from === edge.to
+        ? `M${x + 68} ${y - 21} c43 -30 43 40 0 21`
+        : `M${x} ${y} C${x} ${middle},${endX} ${middle},${endX} ${endY}`;
+      return `<path class="edge ${edge.confidence === 'observed' ? '' : 'inferred'}" d="${path}" marker-end="url(#arrow)">
+        <title>${esc(edge.label)} · ${esc(edge.confidence || 'inferred')}</title></path>`;
+    }).join('');
+    const scale = zoom;
+    graph.innerHTML = `<svg viewBox="0 0 ${width} ${height}" width="${width * scale}" height="${height * scale}">
+      <defs><marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+        <path d="M0 0L6 3L0 6Z" fill="#869bab"/></marker></defs>
+      ${paths}${nodes.map(node => {
+        const {x, y} = positions.get(node.id);
+        return `<g role="button" tabindex="0" class="node ${node.shared ? 'shared' : ''} ${node.context ? 'context' : ''}
+          ${file?.id === node.id ? 'current' : ''}" data-node="${esc(node.id)}" aria-label="${esc(node.label)}">
+          <title>${esc(files.get(node.id)?.path ?? node.label)}</title>
+          <rect x="${x}" y="${y}" width="136" height="43" rx="6"/>
+          <text x="${x + 68}" y="${y + (node.detail ? 17 : 25)}" text-anchor="middle">${esc(graphLabel(node.label))}</text>
+          ${node.detail ? `<text class="sub" x="${x + 68}" y="${y + 33}" text-anchor="middle">${esc(node.detail)}</text>` : ''}
+        </g>`;
+      }).join('')}</svg>`;
+    graph.querySelectorAll('[data-node]').forEach(node => {
+      const open = () => {
+        const id = node.dataset.node;
+        if (id.startsWith('req:')) navigate(id.slice(4));
+        else navigate(active, id);
+      };
+      node.onclick = open;
+      node.onkeydown = event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          open();
+        }
+      };
+    });
+  }
+
+  function graphLabel(label) {
+    let short = '', width = 0;
+    for (const glyph of label) {
+      width += glyph.codePointAt(0) > 255 ? 2 : 1;
+      if (width > 20) return short + '…';
+      short += glyph;
+    }
+    return short;
+  }
+
+  function setZoom(value) {
+    fitGraph = value === null;
+    if (!fitGraph) zoom = Math.max(.15, Math.min(4, value));
+    renderGraph();
+  }
+
+  function renderRationale(block) {
+    const ids = active === 'all' ? block.requirements : [active];
+    return ids.map(id => {
+      const explanation = block.block?.rationale?.[id];
+      const legacy = block.explanations?.[id];
+      if (!explanation && !legacy) return '';
+      const heading = ids.length > 1 ? `<h3>${esc(name(id))}</h3>` : '';
+      const body = explanation ? `<p>${esc(explanation.intent)}</p>
+        <p><strong>Evidence</strong> · ${esc(explanation.evidence)}</p>
+        ${explanation.uncertainty ? `<p><strong>Uncertainty</strong> · ${esc(explanation.uncertainty)}</p>` : ''}
+        ${(explanation.sections ?? []).map(section => `<h3>${esc(section.heading)}</h3><p>${esc(section.body)}</p>`).join('')}`
+        : `<p>${esc(legacy)}</p>`;
+      return `<div class="rationale">${heading}${body}</div>`;
+    }).join('');
+  }
+
+  function renderBlock(block) {
+    const note = renderRationale(block);
+    return `<section class="hunk" data-block="${esc(block.id)}">
+      <div class="hhead">
+        ${block.block?.title ? `<strong>${esc(block.block.title)}</strong>` : ''}
+        <code>${esc(block.header)}</code>
+      </div>
+      <div class="block-context">
+        <div class="block-tags">${block.requirements.map(id =>
+          `<span class="block-tag">${esc(name(id))}</span>`).join('')}</div>
+        ${note ? `<details data-note="${esc(block.id)}" ${openNotes.has(block.id) ? 'open' : ''}><summary>Explanation</summary>${note}</details>` : ''}
+      </div>
+      <div class="codewrap">${block.lines.map(line => `<div class="line ${line.kind === '+' ? 'add' : line.kind === '-' ? 'del' : ''}">
+        <span class="num">${esc(line.old)}</span><span class="num">${esc(line.new)}</span>
+        <span class="codeText">${esc(line.kind + ' ' + line.text)}</span></div>`).join('')}</div>
+      </section>`;
+  }
+
+  function renderFile() {
+    if (!file) {
+      $('main').textContent = 'No files in this view.';
+      return;
+    }
+    const scoped = file.hunks.filter(inScope);
+    const source = file[tab];
+    const full = () => source == null ? '<p class="muted">Source unavailable at this revision.</p>' :
+      `<div class="hunk full"><div class="codewrap">${source.split('\n').map((line, i) =>
+        `<div id="src-${i + 1}" class="line"><span class="num">${i + 1}</span>
+          <span class="codeText">${esc(line)}</span></div>`).join('')}</div></div>`;
+    $('main').innerHTML = `<div class="file-heading"><h1 class="path">${esc(file.path)}</h1>
+      <div class="file-meta">${file.context ? 'Unchanged context' : count(scoped.length, 'block')}</div>
+      ${file.blocker ? `<div class="warning">${esc(file.blocker)}</div>` : ''}
+      <div class="tabs">${[['diff','Diff'], ['after','After'], ['before','Before']].map(([id,label]) =>
+        `<button data-tab="${id}" class="${tab === id ? 'active' : ''}" aria-pressed="${tab === id}"
+          ${file.context && id === 'diff' ? 'disabled' : ''}>${label}</button>`).join('')}</div></div>
+      ${file.symbols?.length ? `<details class="symbol-list"><summary>Jump to symbol</summary><div class="symbols">${file.symbols.map(s =>
+        `<button data-symbol="${esc(s.line)}">${esc(s.name)} ↗</button>`).join('')}</div></details>` : ''}
+      ${tab === 'diff' ? scoped.map(renderBlock).join('') || '<p class="muted">No diff blocks for this requirement.</p>' : full()}`;
+    document.querySelectorAll('[data-note]').forEach(note => {
+      note.ontoggle = () => {
+        if (note.open) openNotes.add(note.dataset.note);
+        else openNotes.delete(note.dataset.note);
+      };
+    });
+    document.querySelectorAll('[data-tab]').forEach(button => {
+      button.onclick = () => {
+        tab = button.dataset.tab;
+        renderFile();
+        document.querySelector('[data-tab="' + tab + '"]').focus();
+      };
+    });
+    document.querySelectorAll('[data-symbol]').forEach(button => {
+      button.onclick = () => {
+        tab = 'after';
+        const line = button.dataset.symbol;
+        renderFile();
+        const target = $('src-' + line);
+        target?.classList.add('highlight');
+        target?.scrollIntoView({block: 'center'});
+      };
+    });
+  }
+
+  $('snapshot').textContent = (data.demo ? 'DEMO · ' : '') + data.base.slice(0, 7) + ' → ' + data.head.slice(0, 7);
+  $('status').textContent = 'Read-only review';
+  $('summary').innerHTML = `<strong>${count(blocks.length, 'diff block')}</strong>
+    ${unassigned ? `<div>${unassigned} unassigned</div>` : ''}
+    ${blockers ? `<div>${count(blockers, 'file')} to inspect</div>` : ''}
+    ${data.dirty ? '<div class="warning">Uncommitted changes excluded.</div>' : ''}`;
+  $('plus').onclick = () => setZoom(zoom + .25);
+  $('minus').onclick = () => setZoom(zoom - .25);
+  $('fit').onclick = () => setZoom(null);
+  function showGraph(show) {
+    $('paths').hidden = !show;
+    $('openGraph').setAttribute('aria-expanded', String(show));
+    if (show) renderGraph();
+    else $('openGraph').focus();
+  }
+  $('openGraph').onclick = () => showGraph($('paths').hidden);
+  $('closeGraph').onclick = () => showGraph(false);
+  window.addEventListener('resize', renderGraph);
+  navigate(active);
+})()
+</script>
+</body>
+</html>
